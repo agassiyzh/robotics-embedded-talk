@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从一行代码到物理世界 · 机器人硬件嵌入式与 CS 学习路径</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Presentation Stage -->
+  <div id="app" class="app">
+    <!-- Top thin progress bar -->
+    <div class="progress-track" aria-hidden="true">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+
+    <!-- Main 16:9 Scaled Stage -->
+    <main id="stage-viewport" class="stage-viewport">
+      <div id="slide-canvas" class="slide-canvas">
+        <!-- Slide header chrome (hidden on cover/ending via CSS) -->
+        <header id="slide-chrome-top" class="slide-chrome-top">
+          <div class="chrome-left">
+            <span id="chrome-section" class="chrome-badge">PART 01</span>
+            <span id="chrome-section-name" class="chrome-section-name">行业现状</span>
+          </div>
+          <div class="chrome-right">
+            <span class="chrome-meta">2025级计算机专业 · 机器人硬件嵌入式分享</span>
+            <span id="chrome-page" class="chrome-page">01 / 22</span>
+          </div>
+        </header>
+
+        <!-- Dynamic Slide Content Mount -->
+        <section id="slide-content" class="slide-content" aria-live="polite"></section>
+      </div>
+    </main>
+
+    <!-- Bottom Minimal Floating HUD -->
+    <nav id="hud" class="hud" aria-label="演示控制栏">
+      <div class="hud-group">
+        <button id="btn-prev" class="hud-btn" title="上一页 (←)">‹</button>
+        <span id="hud-counter" class="hud-counter">1 / 22</span>
+        <button id="btn-next" class="hud-btn" title="下一页 (→ / Space)">›</button>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="hud-group">
+        <button id="btn-timer" class="hud-btn hud-timer" title="点击开始/暂停 90分钟计时 (P)">
+          <span class="timer-dot" id="timer-dot"></span>
+          <span id="timer-display">00:00 / 90:00</span>
+        </button>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="hud-group">
+        <button id="btn-overview" class="hud-btn" title="幻灯片总览 (O)">总览</button>
+        <button id="btn-notes" class="hud-btn" title="演讲者备注 (N)">备注</button>
+        <button id="btn-presenter" class="hud-btn" title="打开双屏演讲者视图 (S)">双屏</button>
+        <button id="btn-theme" class="hud-btn" title="切换暗色/投影高亮主题 (T)">明/暗</button>
+        <button id="btn-fullscreen" class="hud-btn" title="全屏 (F)">全屏</button>
+        <button id="btn-help" class="hud-btn" title="快捷键帮助 (?)">?</button>
+      </div>
+    </nav>
+
+    <!-- Inline Speaker Notes Drawer -->
+    <aside id="notes-drawer" class="notes-drawer" aria-hidden="true">
+      <div class="notes-header">
+        <div class="notes-title-row">
+          <span class="notes-tag">演讲者备注</span>
+          <span id="notes-pacing" class="notes-pacing">建议用时：3 min</span>
+        </div>
+        <div class="notes-actions">
+          <button id="btn-open-presenter-from-notes" class="notes-action-btn">弹出双屏窗口 (S)</button>
+          <button id="btn-close-notes" class="notes-action-btn">关闭 (N)</button>
+        </div>
+      </div>
+      <div id="notes-body" class="notes-body"></div>
+    </aside>
+
+    <!-- Overview Grid Modal -->
+    <div id="overview-modal" class="modal-overlay" aria-hidden="true">
+      <div class="overview-container">
+        <div class="overview-header">
+          <div>
+            <h2>幻灯片总览（共 22 页 · 总计 90 分钟）</h2>
+            <p>点击任意页面快速跳转 · 按 Esc 或 O 关闭</p>
+          </div>
+          <button id="btn-close-overview" class="modal-close-btn">关闭</button>
+        </div>
+        <div id="overview-grid" class="overview-grid"></div>
+      </div>
+    </div>
+
+    <!-- Shortcuts Help Modal -->
+    <div id="help-modal" class="modal-overlay" aria-hidden="true">
+      <div class="help-card">
+        <div class="overview-header">
+          <h2>快捷键与演讲功能</h2>
+          <button id="btn-close-help" class="modal-close-btn">关闭</button>
+        </div>
+        <div class="shortcut-grid">
+          <div class="shortcut-item"><kbd>→</kbd> / <kbd>Space</kbd><span>下一页</span></div>
+          <div class="shortcut-item"><kbd>←</kbd> / <kbd>Backspace</kbd><span>上一页</span></div>
+          <div class="shortcut-item"><kbd>O</kbd><span>幻灯片网格总览</span></div>
+          <div class="shortcut-item"><kbd>N</kbd><span>切换演讲者备注抽屉</span></div>
+          <div class="shortcut-item"><kbd>S</kbd><span>打开双屏演讲者视图（接投影神器）</span></div>
+          <div class="shortcut-item"><kbd>T</kbd><span>切换暗色工程风 / 高亮投影模式</span></div>
+          <div class="shortcut-item"><kbd>P</kbd><span>开始 / 暂停 90 分钟计时器</span></div>
+          <div class="shortcut-item"><kbd>F</kbd><span>全屏演示</span></div>
+          <div class="shortcut-item"><kbd>Ctrl/Cmd + P</kbd><span>打印或导出为 PDF 讲义</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print-only Container (populated dynamically on print) -->
+  <div id="print-root" class="print-root"></div>
+
+  <script src="slides-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
