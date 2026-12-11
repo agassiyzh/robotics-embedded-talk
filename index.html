@@ -31,8 +31,34 @@
 
         <!-- Dynamic Slide Content Mount -->
         <section id="slide-content" class="slide-content" aria-live="polite"></section>
+
+        <!-- Synchronized 1280x720 Annotation & Laser Overlay -->
+        <canvas id="draw-canvas" class="draw-canvas" width="1280" height="720"></canvas>
       </div>
     </main>
+
+    <!-- Floating Computer Drawing Toolbar (shown when Draw Mode D is active) -->
+    <div id="draw-toolbar" class="draw-toolbar" aria-hidden="true">
+      <div class="draw-tool-group">
+        <button class="draw-tool-btn active" data-tool="pen" title="画笔">✏️ 画笔</button>
+        <button class="draw-tool-btn" data-tool="highlighter" title="荧光笔">🖍️ 荧光笔</button>
+        <button class="draw-tool-btn" data-tool="laser" title="激光笔">🔴 激光笔</button>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="draw-color-group">
+        <button class="color-swatch active" data-color="#fb7185" style="background:#fb7185" title="珊瑚红"></button>
+        <button class="color-swatch" data-color="#fbbf24" style="background:#fbbf24" title="琥珀黄"></button>
+        <button class="color-swatch" data-color="#38bdf8" style="background:#38bdf8" title="科技蓝"></button>
+        <button class="color-swatch" data-color="#34d399" style="background:#34d399" title="翡翠绿"></button>
+        <button class="color-swatch" data-color="#ffffff" style="background:#ffffff" title="纯白"></button>
+      </div>
+      <div class="hud-divider"></div>
+      <div class="draw-tool-group">
+        <button id="btn-draw-undo" class="draw-tool-btn" title="撤销上一笔 (Ctrl+Z)">↶ 撤销</button>
+        <button id="btn-draw-clear" class="draw-tool-btn" title="清空本页标注 (C)">🗑 清空</button>
+        <button id="btn-draw-exit" class="draw-tool-btn draw-exit-btn" title="退出画笔 (D / Esc)">完成</button>
+      </div>
+    </div>
 
     <!-- Bottom Minimal Floating HUD -->
     <nav id="hud" class="hud" aria-label="演示控制栏">
@@ -52,6 +78,7 @@
       <div class="hud-group">
         <button id="btn-overview" class="hud-btn" title="幻灯片总览 (O)">总览</button>
         <button id="btn-notes" class="hud-btn" title="演讲者备注 (N)">备注</button>
+        <button id="btn-draw" class="hud-btn" title="画笔 / 激光笔标注 (D)">画笔</button>
         <button id="btn-presenter" class="hud-btn" title="打开双屏演讲者视图 (S)">双屏</button>
         <button id="btn-remote" class="hud-btn" title="iPad 无线遥控配对 (R)">
           <span class="remote-dot" id="hud-remote-dot"></span>iPad 遥控
@@ -157,6 +184,8 @@
           <div class="shortcut-item"><kbd>→</kbd> / <kbd>Space</kbd><span>下一页</span></div>
           <div class="shortcut-item"><kbd>←</kbd> / <kbd>Backspace</kbd><span>上一页</span></div>
           <div class="shortcut-item"><kbd>R</kbd><span>打开 iPad 无线遥控二维码配对</span></div>
+          <div class="shortcut-item"><kbd>D</kbd><span>开启 / 退出画笔与激光笔标注</span></div>
+          <div class="shortcut-item"><kbd>C</kbd><span>清空当前页标注</span></div>
           <div class="shortcut-item"><kbd>B</kbd><span>投影黑屏暂停 / 恢复</span></div>
           <div class="shortcut-item"><kbd>O</kbd><span>幻灯片网格总览</span></div>
           <div class="shortcut-item"><kbd>N</kbd><span>切换演讲者备注抽屉</span></div>
@@ -174,6 +203,7 @@
 
   <script src="qrcode.js"></script>
   <script src="sync.js"></script>
+  <script src="draw.js"></script>
   <script src="slides-data.js"></script>
   <script src="app.js"></script>
 </body>

@@ -6,6 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>iPad 演讲遥控器 · 机器人硬件嵌入式分享</title>
+  <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="remote.css" />
 </head>
 <body>
@@ -42,6 +43,7 @@
       </div>
 
       <div class="topbar-right">
+        <button id="btn-open-draw-top" class="mini-btn draw-launch-btn">✏️ 画笔标注</button>
         <span id="pacing-pill" class="pacing-pill">建议 2m · 0–2m</span>
       </div>
     </header>
@@ -96,10 +98,11 @@
             <span class="panel-label">现场快捷控制</span>
           </div>
           <div class="tools-grid">
+            <button id="btn-open-draw" class="tool-btn tool-btn-draw">✏️ 画笔 / 激光笔</button>
             <button id="btn-drawer-slides" class="tool-btn">📑 目录跳页</button>
             <button id="btn-blackout" class="tool-btn">⬛ 投影黑屏</button>
             <button id="btn-theme" class="tool-btn">🌗 明/暗主题</button>
-            <button id="btn-switch-room" class="tool-btn">🔗 换配对码</button>
+            <button id="btn-switch-room" class="tool-btn" style="grid-column: span 2;">🔗 更换房间配对码</button>
           </div>
         </div>
 
@@ -117,6 +120,55 @@
     </main>
   </div>
 
+  <!-- Full-Screen iPad Live Slide Drawing Studio -->
+  <div id="ipad-draw-modal" class="ipad-draw-modal" hidden>
+    <div class="ipad-draw-bar">
+      <div class="ipad-draw-group">
+        <button id="btn-draw-prev" class="mini-btn ghost">‹</button>
+        <span id="draw-page-indicator" class="draw-page-pill">01 / 22</span>
+        <button id="btn-draw-next" class="mini-btn ghost">›</button>
+      </div>
+
+      <div class="ipad-draw-group" id="ipad-tool-group">
+        <button class="mini-btn active" data-tool="pen">✏️ 画笔</button>
+        <button class="mini-btn ghost" data-tool="highlighter">🖍️ 荧光笔</button>
+        <button class="mini-btn ghost" data-tool="laser">🔴 激光笔</button>
+      </div>
+
+      <div class="ipad-draw-group" id="ipad-color-group">
+        <button class="color-swatch active" data-color="#fb7185" style="background:#fb7185" aria-label="红色"></button>
+        <button class="color-swatch" data-color="#fbbf24" style="background:#fbbf24" aria-label="黄色"></button>
+        <button class="color-swatch" data-color="#38bdf8" style="background:#38bdf8" aria-label="蓝色"></button>
+        <button class="color-swatch" data-color="#34d399" style="background:#34d399" aria-label="绿色"></button>
+        <button class="color-swatch" data-color="#ffffff" style="background:#ffffff" aria-label="白色"></button>
+      </div>
+
+      <div class="ipad-draw-group">
+        <button id="btn-palm-reject" class="mini-btn ghost" title="开启后忽略手指防误触，仅响应 Apple Pencil">✋ 防误触:关</button>
+        <button id="btn-ipad-undo" class="mini-btn ghost">↶ 撤销</button>
+        <button id="btn-ipad-clear" class="mini-btn ghost">🗑 清空</button>
+        <button id="btn-close-draw" class="mini-btn draw-done-btn">✓ 完成</button>
+      </div>
+    </div>
+
+    <div id="ipad-draw-stage" class="ipad-draw-stage">
+      <div id="ipad-slide-canvas" class="slide-canvas ipad-replica-canvas">
+        <header id="ipad-chrome-top" class="slide-chrome-top">
+          <div class="chrome-left">
+            <span id="ipad-chrome-section" class="chrome-badge">PART 01</span>
+            <span id="ipad-chrome-section-name" class="chrome-section-name">行业现状</span>
+          </div>
+          <div class="chrome-right">
+            <span class="chrome-meta">2025级计算机专业 · 机器人硬件嵌入式分享</span>
+            <span id="ipad-chrome-page" class="chrome-page">01 / 22</span>
+          </div>
+        </header>
+        <section id="ipad-slide-content" class="slide-content"></section>
+        <canvas id="ipad-draw-canvas" class="draw-canvas" width="1280" height="720"></canvas>
+      </div>
+    </div>
+  </div>
+
   <!-- Slide Jump Drawer Modal -->
   <div id="slides-modal" class="slides-modal" hidden>
     <div class="slides-sheet">
@@ -129,6 +181,7 @@
   </div>
 
   <script src="sync.js"></script>
+  <script src="draw.js"></script>
   <script src="slides-data.js"></script>
   <script src="remote.js"></script>
 </body>

@@ -19,6 +19,8 @@
   let helpOpen = false;
   let remoteModalOpen = false;
   let blackoutOpen = false;
+  let drawModeOpen = false;
+  let annotator = null;
 
   // 90-minute timer state
   let timerRunning = false;
@@ -51,12 +53,19 @@
   const timerDisplay = document.getElementById("timer-display");
   const btnOverview = document.getElementById("btn-overview");
   const btnNotes = document.getElementById("btn-notes");
+  const btnDraw = document.getElementById("btn-draw");
   const btnPresenter = document.getElementById("btn-presenter");
   const btnRemote = document.getElementById("btn-remote");
   const hudRemoteDot = document.getElementById("hud-remote-dot");
   const btnTheme = document.getElementById("btn-theme");
   const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnHelp = document.getElementById("btn-help");
+
+  const drawCanvas = document.getElementById("draw-canvas");
+  const drawToolbar = document.getElementById("draw-toolbar");
+  const btnDrawUndo = document.getElementById("btn-draw-undo");
+  const btnDrawClear = document.getElementById("btn-draw-clear");
+  const btnDrawExit = document.getElementById("btn-draw-exit");
 
   const notesDrawer = document.getElementById("notes-drawer");
   const notesPacing = document.getElementById("notes-pacing");
@@ -177,6 +186,10 @@
 
     if (updateHash) {
       history.replaceState(null, "", `#slide-${currentIdx + 1}`);
+    }
+
+    if (annotator) {
+      annotator.setSlide(currentIdx);
     }
 
     syncPresenterWindow();
@@ -410,6 +423,105 @@
         if (data && data.action === "reset") resetTimer(true);
         else toggleTimer(true);
         break;
+      case "draw_live":
+        if (annotator && data && data.stroke) {
+          annotator.updateRemoteLiveStroke(Number(data.slideIdx), data.stroke);
+        }
+        break;
+      case "draw_stroke":
+        if (annotator && data && data.stroke) {
+          if (remoteModalOpen) toggleRemoteModal(false);
+          annotator.addRemoteStroke(Number(data.slideIdx), data.stroke);
+        }
+        break;
+      case "draw_laser":
+        if (annotator && data && Array.isArray(data.pts)) {
+          if (remoteModalOpen) toggleRemoteModal(false);
+          annotator.pushRemoteLaser(Number(data.slideIdx), data.pts);
+        }
+        break;
+      case "draw_undo":
+        if (annotator && data) {
+          annotator.undo(Number(data.slideIdx));
+        }
+        break;
+      case "draw_clear":
+        if (annotator && data) {
+          annotator.clear(Number(data.slideIdx));
+        }
+        break;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Computer Annotation Layer & Toolbar
+     ------------------------------------------------------------------------ */
+  function initAnnotator() {
+    if (!window.SlideAnnotationLayer || !drawCanvas) return;
+    annotator = new window.SlideAnnotationLayer(drawCanvas, {
+      isLocalMode: () => syncStatus.mode === "local",
+      onStrokeLive: (slideIdx, stroke) => {
+        if (syncClient && syncClient.connected) {
+          syncClient.send("draw_live", { slideIdx, stroke });
+        }
+      },
+      onStrokeEnd: (slideIdx, stroke) => {
+        if (syncClient && syncClient.connected) {
+          syncClient.send("draw_stroke", { slideIdx, stroke });
+        }
+      },
+      onLaserMove: (slideIdx, pts) => {
+        if (syncClient && syncClient.connected) {
+          syncClient.send("draw_laser", { slideIdx, pts });
+        }
+      }
+    });
+
+    drawToolbar.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tool = btn.dataset.tool;
+        annotator.setTool(tool);
+        drawToolbar.querySelectorAll("[data-tool]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.tool === tool)
+        );
+      });
+    });
+
+    drawToolbar.querySelectorAll("[data-color]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const color = btn.dataset.color;
+        annotator.setColor(color);
+        drawToolbar.querySelectorAll("[data-color]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.color === color)
+        );
+      });
+    });
+
+    btnDrawUndo.addEventListener("click", () => undoDrawing());
+    btnDrawClear.addEventListener("click", () => clearDrawing());
+    btnDrawExit.addEventListener("click", () => toggleDrawMode(false));
+  }
+
+  function toggleDrawMode(force) {
+    drawModeOpen = typeof force === "boolean" ? force : !drawModeOpen;
+    if (annotator) annotator.setEnabled(drawModeOpen);
+    drawToolbar.classList.toggle("open", drawModeOpen);
+    drawToolbar.setAttribute("aria-hidden", String(!drawModeOpen));
+    btnDraw.classList.toggle("active", drawModeOpen);
+  }
+
+  function undoDrawing() {
+    if (!annotator) return;
+    if (annotator.undo(currentIdx) && syncClient && syncClient.connected) {
+      syncClient.send("draw_undo", { slideIdx: currentIdx });
+    }
+  }
+
+  function clearDrawing() {
+    if (!annotator) return;
+    annotator.clear(currentIdx);
+    if (syncClient && syncClient.connected) {
+      syncClient.send("draw_clear", { slideIdx: currentIdx });
     }
   }
 
@@ -721,10 +833,17 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (blackoutOpen) return toggleBlackout(false);
+      if (drawModeOpen) return toggleDrawMode(false);
       if (remoteModalOpen) return toggleRemoteModal(false);
       if (overviewOpen) return toggleOverview(false);
       if (helpOpen) return toggleHelp(false);
       if (notesOpen) return toggleNotes(false);
+      return;
+    }
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && drawModeOpen) {
+      e.preventDefault();
+      undoDrawing();
       return;
     }
 
@@ -776,6 +895,16 @@
       case "S":
         e.preventDefault();
         openPresenterWindow();
+        break;
+      case "d":
+      case "D":
+        e.preventDefault();
+        toggleDrawMode();
+        break;
+      case "c":
+      case "C":
+        e.preventDefault();
+        clearDrawing();
         break;
       case "r":
       case "R":
@@ -835,6 +964,7 @@
   btnTimer.addEventListener("dblclick", () => resetTimer());
   btnOverview.addEventListener("click", () => toggleOverview());
   btnNotes.addEventListener("click", () => toggleNotes());
+  btnDraw.addEventListener("click", () => toggleDrawMode());
   btnPresenter.addEventListener("click", openPresenterWindow);
   btnRemote.addEventListener("click", () => toggleRemoteModal());
   btnTheme.addEventListener("click", () => toggleTheme());
@@ -881,6 +1011,7 @@
      Init
      ------------------------------------------------------------------------ */
   loadSavedTheme();
+  initAnnotator();
   fitStage();
   wakeHud();
 

@@ -60,6 +60,8 @@
   const nextTitle = document.getElementById("next-title");
 
   const btnDrawerSlides = document.getElementById("btn-drawer-slides");
+  const btnOpenDraw = document.getElementById("btn-open-draw");
+  const btnOpenDrawTop = document.getElementById("btn-open-draw-top");
   const btnBlackout = document.getElementById("btn-blackout");
   const btnTheme = document.getElementById("btn-theme");
   const btnSwitchRoom = document.getElementById("btn-switch-room");
@@ -69,6 +71,31 @@
   const slidesModal = document.getElementById("slides-modal");
   const slidesList = document.getElementById("slides-list");
   const btnCloseSlides = document.getElementById("btn-close-slides");
+
+  // Full-Screen iPad Live Drawing Studio refs
+  const ipadDrawModal = document.getElementById("ipad-draw-modal");
+  const ipadDrawStage = document.getElementById("ipad-draw-stage");
+  const ipadSlideCanvas = document.getElementById("ipad-slide-canvas");
+  const ipadChromeSection = document.getElementById("ipad-chrome-section");
+  const ipadChromeSectionName = document.getElementById("ipad-chrome-section-name");
+  const ipadChromePage = document.getElementById("ipad-chrome-page");
+  const ipadSlideContent = document.getElementById("ipad-slide-content");
+  const ipadDrawCanvas = document.getElementById("ipad-draw-canvas");
+  const drawPageIndicator = document.getElementById("draw-page-indicator");
+  const btnDrawPrev = document.getElementById("btn-draw-prev");
+  const btnDrawNext = document.getElementById("btn-draw-next");
+  const ipadToolGroup = document.getElementById("ipad-tool-group");
+  const ipadColorGroup = document.getElementById("ipad-color-group");
+  const btnPalmReject = document.getElementById("btn-palm-reject");
+  const btnIpadUndo = document.getElementById("btn-ipad-undo");
+  const btnIpadClear = document.getElementById("btn-ipad-clear");
+  const btnCloseDraw = document.getElementById("btn-close-draw");
+
+  let ipadAnnotator = null;
+  let replicaCleanup = null;
+  let drawStudioOpen = false;
+  let palmRejectOn = false;
+  let hostTheme = "dark";
 
   function pad2(n) {
     return String(n).padStart(2, "0");
@@ -167,6 +194,137 @@
     }
 
     if (!slidesModal.hidden) renderSlidesDrawer();
+    if (ipadAnnotator) ipadAnnotator.setSlide(currentIdx);
+    if (drawStudioOpen) renderReplicaSlide();
+  }
+
+  /* ------------------------------------------------------------------------
+     iPad Full-Screen Live Slide Replica + Drawing Studio
+     ------------------------------------------------------------------------ */
+  function fitIpadReplica() {
+    if (!drawStudioOpen) return;
+    const rect = ipadDrawStage.getBoundingClientRect();
+    const availW = Math.max(240, rect.width - 8);
+    const availH = Math.max(135, rect.height - 8);
+    const scale = Math.min(availW / 1280, availH / 720);
+    ipadSlideCanvas.style.transform = `scale(${scale})`;
+  }
+
+  window.addEventListener("resize", fitIpadReplica);
+
+  function cleanupReplicaSlide() {
+    if (typeof replicaCleanup === "function") {
+      try {
+        replicaCleanup();
+      } catch (_) {}
+      replicaCleanup = null;
+    }
+  }
+
+  function renderReplicaSlide() {
+    const slide = slides[currentIdx];
+    if (!slide) return;
+    cleanupReplicaSlide();
+
+    ipadDrawStage.setAttribute("data-theme", hostTheme || "dark");
+    ipadSlideCanvas.classList.toggle("is-hero", Boolean(slide.isHero));
+    ipadChromeSection.textContent = slide.section;
+    ipadChromeSectionName.textContent = slide.sectionName;
+    const pageStr = `${pad2(currentIdx + 1)} / ${pad2(slides.length)}`;
+    ipadChromePage.textContent = pageStr;
+    drawPageIndicator.textContent = pageStr;
+
+    ipadSlideContent.innerHTML = slide.render();
+    if (typeof slide.onMount === "function") {
+      slide.onMount(
+        ipadSlideContent,
+        (fn) => {
+          replicaCleanup = fn;
+        },
+        {
+          getInitial: () => widgetStates[slide.id],
+          registerSetter: () => {},
+          notify: () => {}
+        }
+      );
+    }
+
+    if (ipadAnnotator) {
+      ipadAnnotator.setSlide(currentIdx);
+    }
+    requestAnimationFrame(fitIpadReplica);
+  }
+
+  function initIpadAnnotator() {
+    if (ipadAnnotator || !window.SlideAnnotationLayer || !ipadDrawCanvas) return;
+    ipadAnnotator = new window.SlideAnnotationLayer(ipadDrawCanvas, {
+      isLocalMode: () => lastSyncStatus.mode === "local",
+      onStrokeLive: (slideIdx, stroke) => {
+        sendCmd("draw_live", { slideIdx, stroke });
+      },
+      onStrokeEnd: (slideIdx, stroke) => {
+        sendCmd("draw_stroke", { slideIdx, stroke });
+      },
+      onLaserMove: (slideIdx, pts) => {
+        sendCmd("draw_laser", { slideIdx, pts });
+      }
+    });
+
+    ipadToolGroup.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tool = btn.dataset.tool;
+        ipadAnnotator.setTool(tool);
+        ipadToolGroup.querySelectorAll("[data-tool]").forEach((b) => {
+          const isAct = b.dataset.tool === tool;
+          b.classList.toggle("active", isAct);
+          b.classList.toggle("ghost", !isAct);
+        });
+      });
+    });
+
+    ipadColorGroup.querySelectorAll("[data-color]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const color = btn.dataset.color;
+        ipadAnnotator.setColor(color);
+        ipadColorGroup.querySelectorAll("[data-color]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.color === color)
+        );
+      });
+    });
+
+    btnPalmReject.addEventListener("click", () => {
+      palmRejectOn = !palmRejectOn;
+      ipadAnnotator.setPalmRejection(palmRejectOn);
+      btnPalmReject.textContent = palmRejectOn ? "✏️ 仅笔写:开" : "✋ 防误触:关";
+      btnPalmReject.classList.toggle("active", palmRejectOn);
+      btnPalmReject.classList.toggle("ghost", !palmRejectOn);
+    });
+
+    btnIpadUndo.addEventListener("click", () => {
+      if (ipadAnnotator.undo(currentIdx)) {
+        sendCmd("draw_undo", { slideIdx: currentIdx });
+      }
+    });
+
+    btnIpadClear.addEventListener("click", () => {
+      ipadAnnotator.clear(currentIdx);
+      sendCmd("draw_clear", { slideIdx: currentIdx });
+    });
+  }
+
+  function openDrawStudio() {
+    initIpadAnnotator();
+    drawStudioOpen = true;
+    ipadDrawModal.hidden = false;
+    ipadAnnotator.setEnabled(true);
+    renderReplicaSlide();
+  }
+
+  function closeDrawStudio() {
+    drawStudioOpen = false;
+    if (ipadAnnotator) ipadAnnotator.setEnabled(false);
+    cleanupReplicaSlide();
+    ipadDrawModal.hidden = true;
   }
 
   function renderSlidesDrawer() {
@@ -214,6 +372,10 @@
       widgetStates = { ...widgetStates, ...state.widgetStates };
     } else if (state.slideId && state.widgetState !== undefined) {
       widgetStates[state.slideId] = state.widgetState;
+    }
+    if (typeof state.theme === "string") {
+      hostTheme = state.theme;
+      ipadDrawStage.setAttribute("data-theme", hostTheme);
     }
     if (typeof state.blackout === "boolean") {
       blackoutOpen = state.blackout;
@@ -275,8 +437,22 @@
         }
       },
       onMessage: (msg) => {
-        if (msg.role === "host" && msg.type === "state") {
+        if (msg.role !== "host") return;
+        if (msg.type === "state") {
           applyHostState(msg.data);
+        } else if (msg.type === "draw_live" && msg.data && msg.data.stroke) {
+          initIpadAnnotator();
+          ipadAnnotator.updateRemoteLiveStroke(Number(msg.data.slideIdx), msg.data.stroke);
+        } else if (msg.type === "draw_stroke" && msg.data && msg.data.stroke) {
+          initIpadAnnotator();
+          ipadAnnotator.addRemoteStroke(Number(msg.data.slideIdx), msg.data.stroke);
+        } else if (msg.type === "draw_laser" && msg.data && Array.isArray(msg.data.pts)) {
+          initIpadAnnotator();
+          ipadAnnotator.pushRemoteLaser(Number(msg.data.slideIdx), msg.data.pts);
+        } else if (msg.type === "draw_undo" && msg.data && ipadAnnotator) {
+          ipadAnnotator.undo(Number(msg.data.slideIdx));
+        } else if (msg.type === "draw_clear" && msg.data && ipadAnnotator) {
+          ipadAnnotator.clear(Number(msg.data.slideIdx));
         }
       }
     });
@@ -370,6 +546,12 @@
     renderSlidesDrawer();
     slidesModal.hidden = false;
   });
+
+  btnOpenDraw.addEventListener("click", openDrawStudio);
+  btnOpenDrawTop.addEventListener("click", openDrawStudio);
+  btnCloseDraw.addEventListener("click", closeDrawStudio);
+  btnDrawPrev.addEventListener("click", () => btnPrev.click());
+  btnDrawNext.addEventListener("click", () => btnNext.click());
 
   btnCloseSlides.addEventListener("click", () => {
     slidesModal.hidden = true;
