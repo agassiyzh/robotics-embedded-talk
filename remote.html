@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>iPad 演讲遥控器 · 机器人硬件嵌入式分享</title>
+  <link rel="stylesheet" href="remote.css" />
+</head>
+<body>
+  <!-- Room Join Screen (shown if no room code in URL) -->
+  <div id="join-screen" class="join-screen" hidden>
+    <div class="join-card">
+      <div class="join-badge">IPAD PRESENTER REMOTE</div>
+      <h1>连接电脑投影端</h1>
+      <p>在电脑端按 <kbd>R</kbd> 打开二维码弹窗，用 iPad 相机扫码，或在下方输入 4 位房间配对码：</p>
+      <div class="join-input-row">
+        <input id="join-room-input" type="text" maxlength="8" placeholder="例如 A7K9" autocomplete="off" autocapitalize="characters" />
+        <button id="btn-join-room" class="btn-primary">连接</button>
+      </div>
+      <div id="join-last-hint" class="join-last-hint"></div>
+    </div>
+  </div>
+
+  <!-- Main iPad Remote Console -->
+  <div id="remote-app" class="remote-app" hidden>
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-status-pill" class="status-pill" title="点击重新同步">
+          <span id="conn-dot" class="conn-dot"></span>
+          <span id="conn-text">正在连接...</span>
+          <span id="room-pill" class="room-pill">----</span>
+        </button>
+      </div>
+
+      <div class="topbar-center">
+        <span id="remote-timer" class="timer-readout">00:00 / 90:00</span>
+        <button id="btn-timer-toggle" class="mini-btn">开始计时</button>
+        <button id="btn-timer-reset" class="mini-btn ghost">重置</button>
+      </div>
+
+      <div class="topbar-right">
+        <span id="pacing-pill" class="pacing-pill">建议 2m · 0–2m</span>
+      </div>
+    </header>
+
+    <!-- Main Split Console -->
+    <main class="console-grid">
+      <!-- Left: Current Slide + Interactive Remote + Notes -->
+      <section class="console-left">
+        <div id="current-slide-card" class="panel current-card">
+          <div class="current-meta-row">
+            <span id="cur-page-badge" class="page-badge">01 / 22</span>
+            <span id="cur-section" class="section-label">INTRO · 开场</span>
+            <span class="swipe-hint">← 左右滑动可翻页 →</span>
+          </div>
+          <h2 id="cur-title" class="cur-title">加载中...</h2>
+        </div>
+
+        <!-- Context-Aware Interactive Widget Controller (auto shown on P6/P9/P16/P18) -->
+        <div id="widget-panel" class="panel widget-panel" hidden>
+          <div class="panel-header">
+            <span id="widget-panel-title" class="panel-label">远程互动控制</span>
+            <span class="widget-live-tag">LIVE SYNC</span>
+          </div>
+          <div id="widget-options" class="widget-options"></div>
+        </div>
+
+        <!-- Speaker Notes Reader -->
+        <div class="panel notes-panel">
+          <div class="panel-header">
+            <span class="panel-label">演讲者备注 · SPEAKER NOTES</span>
+            <div class="font-controls">
+              <button id="btn-font-down" class="mini-btn ghost">A-</button>
+              <button id="btn-font-up" class="mini-btn ghost">A+</button>
+            </div>
+          </div>
+          <div id="notes-content" class="notes-content"></div>
+        </div>
+      </section>
+
+      <!-- Right: Next Slide Preview + Quick Actions + Giant Nav Pad -->
+      <aside class="console-right">
+        <div class="panel next-card">
+          <div class="panel-header">
+            <span class="panel-label">下一页预览 · UP NEXT</span>
+            <span id="next-page-meta" class="next-meta">P02</span>
+          </div>
+          <div id="next-title" class="next-title">下一页标题</div>
+        </div>
+
+        <div class="panel tools-card">
+          <div class="panel-header">
+            <span class="panel-label">现场快捷控制</span>
+          </div>
+          <div class="tools-grid">
+            <button id="btn-drawer-slides" class="tool-btn">📑 目录跳页</button>
+            <button id="btn-blackout" class="tool-btn">⬛ 投影黑屏</button>
+            <button id="btn-theme" class="tool-btn">🌗 明/暗主题</button>
+            <button id="btn-switch-room" class="tool-btn">🔗 换配对码</button>
+          </div>
+        </div>
+
+        <div class="nav-pad">
+          <button id="btn-prev" class="nav-btn nav-prev">
+            <span class="nav-arrow">‹</span>
+            <span class="nav-label">上一页</span>
+          </button>
+          <button id="btn-next" class="nav-btn nav-next">
+            <span class="nav-label">下一页</span>
+            <span class="nav-arrow">›</span>
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Slide Jump Drawer Modal -->
+  <div id="slides-modal" class="slides-modal" hidden>
+    <div class="slides-sheet">
+      <div class="sheet-header">
+        <h3>全部幻灯片（22 页 · 点击即跳）</h3>
+        <button id="btn-close-slides" class="mini-btn">关闭</button>
+      </div>
+      <div id="slides-list" class="slides-list"></div>
+    </div>
+  </div>
+
+  <script src="sync.js"></script>
+  <script src="slides-data.js"></script>
+  <script src="remote.js"></script>
+</body>
+</html>

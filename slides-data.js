@@ -584,11 +584,21 @@ window.SLIDES = [
         </div>
       </div>
     `,
-    onMount: (container) => {
+    remoteControls: {
+      title: "远程互动 · 四层架构切换",
+      options: [
+        { value: 0, label: "L4 大脑与眼睛 (1–30Hz)" },
+        { value: 1, label: "L3 神经网络与总线" },
+        { value: 2, label: "L2 小脑 · 嵌入式实时" },
+        { value: 3, label: "L1 躯干与电源安全" }
+      ],
+      defaultValue: 2
+    },
+    onMount: (container, registerCleanup, widgetApi) => {
       const stackEl = container.querySelector("#arch-stack");
       const detailEl = container.querySelector("#arch-detail");
       const layers = window.INTERACTIVE_DATA.archLayers;
-      let activeIdx = 2; // Default highlight L2 Embedded Cerebellum!
+      let activeIdx = (widgetApi && widgetApi.getInitial() !== undefined) ? Number(widgetApi.getInitial()) : 2;
 
       function renderExplorer() {
         stackEl.innerHTML = layers.map((layer, idx) => `
@@ -628,7 +638,18 @@ window.SLIDES = [
             e.stopPropagation();
             activeIdx = Number(btn.dataset.idx);
             renderExplorer();
+            if (widgetApi) widgetApi.notify(activeIdx);
           });
+        });
+      }
+
+      if (widgetApi) {
+        widgetApi.registerSetter((val) => {
+          const n = Number(val);
+          if (n >= 0 && n < layers.length) {
+            activeIdx = n;
+            renderExplorer();
+          }
         });
       }
 
@@ -856,7 +877,16 @@ window.SLIDES = [
         </div>
       </div>
     `,
-    onMount: (container, registerCleanup) => {
+    remoteControls: {
+      title: "远程互动 · 1kHz 示波器环境切换",
+      options: [
+        { value: "linux", label: "① 普通 Linux + Python（高抖动）" },
+        { value: "rtlinux", label: "② RT-Linux + C++（<50μs）" },
+        { value: "mcu", label: "③ MCU + FreeRTOS（<2μs 硬实时）" }
+      ],
+      defaultValue: "linux"
+    },
+    onMount: (container, registerCleanup, widgetApi) => {
       const canvas = container.querySelector("#rt-canvas");
       const ctx = canvas.getContext("2d");
       const controls = container.querySelectorAll(".rt-mode-btn");
@@ -906,12 +936,14 @@ window.SLIDES = [
         }
       };
 
-      let currentMode = "linux";
+      const initMode = (widgetApi && widgetApi.getInitial() && modes[widgetApi.getInitial()]) ? widgetApi.getInitial() : "linux";
+      let currentMode = initMode;
       const points = new Array(110).fill(1000);
       let rafId = null;
       let frameCount = 0;
 
-      function applyMode(modeKey) {
+      function applyMode(modeKey, broadcast = false) {
+        if (!modes[modeKey]) return;
         currentMode = modeKey;
         const m = modes[modeKey];
         controls.forEach(b => b.classList.toggle("active", b.dataset.mode === modeKey));
@@ -924,14 +956,19 @@ window.SLIDES = [
         missRateEl.style.color = m.color;
         missDescEl.textContent = m.missDesc;
         usecaseEl.textContent = m.usecase;
+        if (broadcast && widgetApi) widgetApi.notify(modeKey);
       }
 
       controls.forEach(btn => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
-          applyMode(btn.dataset.mode);
+          applyMode(btn.dataset.mode, true);
         });
       });
+
+      if (widgetApi) {
+        widgetApi.registerSetter((val) => applyMode(String(val), false));
+      }
 
       function draw() {
         frameCount++;
@@ -1014,7 +1051,7 @@ window.SLIDES = [
         rafId = requestAnimationFrame(draw);
       }
 
-      applyMode("linux");
+      applyMode(initMode, false);
       rafId = requestAnimationFrame(draw);
       registerCleanup(() => {
         if (rafId) cancelAnimationFrame(rafId);
@@ -1466,11 +1503,20 @@ window.SLIDES = [
         <div class="track-detail-grid" id="track-detail"></div>
       </div>
     `,
-    onMount: (container) => {
+    remoteControls: {
+      title: "远程互动 · 三条细分轨道切换",
+      options: [
+        { value: 0, label: "轨道 A · 底层嵌入式与实时系统" },
+        { value: 1, label: "轨道 B · 系统中间件与控制部署" },
+        { value: 2, label: "轨道 C · 边缘 AI 与具身系统" }
+      ],
+      defaultValue: 0
+    },
+    onMount: (container, registerCleanup, widgetApi) => {
       const tabsEl = container.querySelector("#track-tabs");
       const detailEl = container.querySelector("#track-detail");
       const tracks = window.INTERACTIVE_DATA.tracks;
-      let activeIdx = 0;
+      let activeIdx = (widgetApi && widgetApi.getInitial() !== undefined) ? Number(widgetApi.getInitial()) : 0;
 
       function renderTracks() {
         tabsEl.innerHTML = tracks.map((t, i) => `
@@ -1513,7 +1559,18 @@ window.SLIDES = [
             e.stopPropagation();
             activeIdx = Number(btn.dataset.idx);
             renderTracks();
+            if (widgetApi) widgetApi.notify(activeIdx);
           });
+        });
+      }
+
+      if (widgetApi) {
+        widgetApi.registerSetter((val) => {
+          const n = Number(val);
+          if (n >= 0 && n < tracks.length) {
+            activeIdx = n;
+            renderTracks();
+          }
         });
       }
 
@@ -1601,11 +1658,23 @@ window.SLIDES = [
         <div class="timeline-panel" id="timeline-panel"></div>
       </div>
     `,
-    onMount: (container) => {
+    remoteControls: {
+      title: "远程互动 · 2025 级学期时间轴切换",
+      options: [
+        { value: 0, label: "2026 寒假 · 破冰启蒙" },
+        { value: 1, label: "2027 春季 · 软硬底座" },
+        { value: 2, label: "2027 暑假 · 竞赛选轨" },
+        { value: 3, label: "2027 秋季 · 硬核进阶" },
+        { value: 4, label: "2028 春季 · 冲刺实习" },
+        { value: 5, label: "2028 暑～大四 · 落地" }
+      ],
+      defaultValue: 0
+    },
+    onMount: (container, registerCleanup, widgetApi) => {
       const nodesEl = container.querySelector("#timeline-nodes");
       const panelEl = container.querySelector("#timeline-panel");
       const items = window.INTERACTIVE_DATA.timeline;
-      let activeIdx = 0;
+      let activeIdx = (widgetApi && widgetApi.getInitial() !== undefined) ? Number(widgetApi.getInitial()) : 0;
 
       function renderTimeline() {
         nodesEl.innerHTML = items.map((it, i) => `
@@ -1645,7 +1714,18 @@ window.SLIDES = [
             e.stopPropagation();
             activeIdx = Number(btn.dataset.idx);
             renderTimeline();
+            if (widgetApi) widgetApi.notify(activeIdx);
           });
+        });
+      }
+
+      if (widgetApi) {
+        widgetApi.registerSetter((val) => {
+          const n = Number(val);
+          if (n >= 0 && n < items.length) {
+            activeIdx = n;
+            renderTimeline();
+          }
         });
       }
 

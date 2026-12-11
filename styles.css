@@ -1295,6 +1295,149 @@ kbd {
   border-radius: 6px;
 }
 
+/* iPad Remote Pairing Modal & Blackout Curtain */
+.remote-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.remote-dot.ready {
+  background: var(--accent-amber);
+  box-shadow: 0 0 8px var(--accent-amber);
+}
+
+.remote-dot.paired {
+  background: var(--accent-emerald);
+  box-shadow: 0 0 10px var(--accent-emerald);
+}
+
+.remote-card {
+  width: min(760px, 94vw);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.remote-pair-body {
+  display: grid;
+  grid-template-columns: 248px 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.remote-qr-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.remote-qr-svg {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  line-height: 0;
+}
+
+.remote-qr-caption {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+}
+
+.remote-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.remote-status-box,
+.remote-code-box,
+.remote-url-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 15px;
+}
+
+.remote-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.remote-peer-hint {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.remote-room-code {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: var(--accent-cyan);
+}
+
+.remote-url-input {
+  flex: 1;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  outline: none;
+}
+
+.remote-tip {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  background: var(--accent-amber-bg);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.blackout-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  z-index: 200;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+
+.blackout-overlay.open {
+  display: flex;
+}
+
+.blackout-hint {
+  color: rgba(255, 255, 255, 0.25);
+  font-size: 13px;
+  font-family: var(--font-sans);
+}
+
 /* ==========================================================================
    PRINT / PDF EXPORT
    ========================================================================== */

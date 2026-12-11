@@ -1,23 +1,37 @@
 /* ==========================================================================
-   ROBOTICS EMBEDDED TALK - PRESENTATION ENGINE (Zero Dependency)
+   ROBOTICS EMBEDDED TALK - PRESENTATION ENGINE
+   1280x720 Responsive Stage + Dual-Screen Presenter + iPad Remote Sync
    ========================================================================== */
 
 (function () {
   const slides = window.SLIDES || [];
   const TOTAL_MINUTES = 90;
+  const DEFAULT_PAGES_BASE = "http://www.yuzhuohui.info/robotics-embedded-talk/";
 
   let currentIdx = 0;
   let currentCleanup = null;
+  let currentWidgetSetter = null;
+  let widgetStates = {};
   let presenterWin = null;
+
   let notesOpen = false;
   let overviewOpen = false;
   let helpOpen = false;
+  let remoteModalOpen = false;
+  let blackoutOpen = false;
 
   // 90-minute timer state
   let timerRunning = false;
   let elapsedSec = 0;
   let timerInterval = null;
   let hudIdleTimer = null;
+
+  // Remote sync state
+  let syncClient = null;
+  let roomCode = "";
+  let remoteBaseUrl = "";
+  let syncStatus = { state: "connecting", mode: "detecting", detail: "初始化中..." };
+  let peerConnected = false;
 
   // DOM refs
   const stageViewport = document.getElementById("stage-viewport");
@@ -38,6 +52,8 @@
   const btnOverview = document.getElementById("btn-overview");
   const btnNotes = document.getElementById("btn-notes");
   const btnPresenter = document.getElementById("btn-presenter");
+  const btnRemote = document.getElementById("btn-remote");
+  const hudRemoteDot = document.getElementById("hud-remote-dot");
   const btnTheme = document.getElementById("btn-theme");
   const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnHelp = document.getElementById("btn-help");
@@ -52,6 +68,19 @@
   const overviewGrid = document.getElementById("overview-grid");
   const btnCloseOverview = document.getElementById("btn-close-overview");
 
+  const remoteModal = document.getElementById("remote-modal");
+  const btnCloseRemote = document.getElementById("btn-close-remote");
+  const remoteQrSvg = document.getElementById("remote-qr-svg");
+  const modalRemoteDot = document.getElementById("modal-remote-dot");
+  const modalRemoteStatus = document.getElementById("modal-remote-status");
+  const modalRemotePeer = document.getElementById("modal-remote-peer");
+  const remoteRoomCodeEl = document.getElementById("remote-room-code");
+  const btnNewRoom = document.getElementById("btn-new-room");
+  const remoteUrlInput = document.getElementById("remote-url-input");
+  const btnCopyRemoteUrl = document.getElementById("btn-copy-remote-url");
+  const remoteModeTip = document.getElementById("remote-mode-tip");
+
+  const blackoutOverlay = document.getElementById("blackout-overlay");
   const helpModal = document.getElementById("help-modal");
   const btnCloseHelp = document.getElementById("btn-close-help");
   const printRoot = document.getElementById("print-root");
@@ -92,7 +121,7 @@
   /* ------------------------------------------------------------------------
      Render Slide
      ------------------------------------------------------------------------ */
-  function goToSlide(index, updateHash = true) {
+  function goToSlide(index, updateHash = true, broadcast = true) {
     if (index < 0 || index >= slides.length) return;
 
     if (typeof currentCleanup === "function") {
@@ -101,6 +130,7 @@
       } catch (_) {}
       currentCleanup = null;
     }
+    currentWidgetSetter = null;
 
     currentIdx = index;
     const slide = slides[currentIdx];
@@ -121,9 +151,23 @@
     slideContent.innerHTML = slide.render();
 
     if (typeof slide.onMount === "function") {
-      slide.onMount(slideContent, (fn) => {
-        currentCleanup = fn;
-      });
+      const widgetApi = {
+        getInitial: () => widgetStates[slide.id],
+        registerSetter: (fn) => {
+          currentWidgetSetter = fn;
+        },
+        notify: (val) => {
+          widgetStates[slide.id] = val;
+          broadcastHostState();
+        }
+      };
+      slide.onMount(
+        slideContent,
+        (fn) => {
+          currentCleanup = fn;
+        },
+        widgetApi
+      );
     }
 
     // Update speaker notes drawer
@@ -137,14 +181,15 @@
 
     syncPresenterWindow();
     if (overviewOpen) renderOverviewGrid();
+    if (broadcast) broadcastHostState();
   }
 
-  function nextSlide() {
-    if (currentIdx < slides.length - 1) goToSlide(currentIdx + 1);
+  function nextSlide(broadcast = true) {
+    if (currentIdx < slides.length - 1) goToSlide(currentIdx + 1, true, broadcast);
   }
 
-  function prevSlide() {
-    if (currentIdx > 0) goToSlide(currentIdx - 1);
+  function prevSlide(broadcast = true) {
+    if (currentIdx > 0) goToSlide(currentIdx - 1, true, broadcast);
   }
 
   /* ------------------------------------------------------------------------
@@ -162,7 +207,7 @@
     }
   }
 
-  function toggleTimer() {
+  function toggleTimer(broadcast = true) {
     timerRunning = !timerRunning;
     if (timerRunning) {
       timerInterval = setInterval(() => {
@@ -174,23 +219,26 @@
       timerInterval = null;
     }
     updateTimerUI();
+    if (broadcast) broadcastHostState();
   }
 
-  function resetTimer() {
+  function resetTimer(broadcast = true) {
     elapsedSec = 0;
     updateTimerUI();
+    if (broadcast) broadcastHostState();
   }
 
   /* ------------------------------------------------------------------------
-     Theme Toggle (Dark Engineering <-> Bright Projector Light)
+     Theme & Blackout Curtain
      ------------------------------------------------------------------------ */
-  function toggleTheme() {
+  function toggleTheme(broadcast = true) {
     const html = document.documentElement;
     const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
     html.setAttribute("data-theme", next);
     try {
       localStorage.setItem("robotics_talk_theme", next);
     } catch (_) {}
+    if (broadcast) broadcastHostState();
   }
 
   function loadSavedTheme() {
@@ -202,8 +250,197 @@
     } catch (_) {}
   }
 
+  function toggleBlackout(force, broadcast = true) {
+    blackoutOpen = typeof force === "boolean" ? force : !blackoutOpen;
+    blackoutOverlay.classList.toggle("open", blackoutOpen);
+    blackoutOverlay.setAttribute("aria-hidden", String(!blackoutOpen));
+    if (broadcast) broadcastHostState();
+  }
+
   /* ------------------------------------------------------------------------
-     Inline Notes, Overview Modal & Help Modal
+     iPad Wireless Remote Sync (Host Side)
+     ------------------------------------------------------------------------ */
+  function getSavedOrNewRoom() {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = window.RemoteSyncUtils.sanitizeRoom(params.get("room"));
+    if (fromUrl) return fromUrl;
+    try {
+      const saved = window.RemoteSyncUtils.sanitizeRoom(localStorage.getItem("robotics_talk_room"));
+      if (saved && saved.length >= 4) return saved;
+    } catch (_) {}
+    return window.RemoteSyncUtils.randomRoomCode();
+  }
+
+  function saveRoomCode(code) {
+    roomCode = code;
+    try {
+      localStorage.setItem("robotics_talk_room", code);
+    } catch (_) {}
+  }
+
+  async function resolveRemoteBaseUrl() {
+    if (window.location.protocol === "file:") {
+      return DEFAULT_PAGES_BASE;
+    }
+    // Check if local server.py exposes the real LAN IP so iPad doesn't scan localhost
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 900);
+      const res = await fetch("/api/health", { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(t);
+      if (res.ok) {
+        const info = await res.json();
+        if (info && info.lanUrl) {
+          return info.lanUrl.replace(/\/+$/, "") + "/";
+        }
+      }
+    } catch (_) {}
+
+    const base = window.location.href.split("#")[0].split("?")[0];
+    if (base.endsWith("/")) return base;
+    return base.substring(0, base.lastIndexOf("/") + 1);
+  }
+
+  function getRemoteUrl() {
+    const base = remoteBaseUrl || DEFAULT_PAGES_BASE;
+    return `${base}remote.html?room=${encodeURIComponent(roomCode)}`;
+  }
+
+  function refreshRemoteModalUI() {
+    const url = getRemoteUrl();
+    remoteRoomCodeEl.textContent = roomCode;
+    remoteUrlInput.value = url;
+
+    if (window.SimpleQR) {
+      try {
+        remoteQrSvg.innerHTML = window.SimpleQR.toSVG(url, 200);
+      } catch (e) {
+        remoteQrSvg.innerHTML = `<div style="padding:16px;color:#0f172a;font-size:12px;">二维码生成失败</div>`;
+      }
+    }
+
+    const dotClass = peerConnected
+      ? "remote-dot paired"
+      : syncStatus.state === "connected"
+      ? "remote-dot ready"
+      : "remote-dot";
+    hudRemoteDot.className = dotClass;
+    modalRemoteDot.className = dotClass;
+
+    modalRemoteStatus.textContent = syncStatus.detail || "正在连接...";
+    modalRemotePeer.textContent = peerConnected
+      ? "✓ iPad 遥控端已连接并同步（可关闭此弹窗开始演讲）"
+      : "等待 iPad 扫码加入（支持直接翻页、看备注、切换互动组件）";
+    modalRemotePeer.style.color = peerConnected ? "var(--accent-emerald)" : "var(--text-muted)";
+
+    if (syncStatus.mode === "local") {
+      remoteModeTip.innerHTML =
+        `⚡ <strong>当前为本地局域网极速模式（server.py）</strong>：延迟 &lt;10ms、完全不依赖外网。请确保 iPad 与电脑在同一 Wi-Fi 或同一手机热点下。`;
+    } else {
+      remoteModeTip.innerHTML =
+        `☁️ <strong>当前为云端直连模式（GitHub Pages 开箱即用）</strong>：iPad 用 5G 或 Wi-Fi 均可直接控制。若教室断网，可改用本地运行 <code class="inline-code">python3 server.py</code> 离线直连。`;
+    }
+  }
+
+  function getHostStateSnapshot() {
+    const curSlide = slides[currentIdx];
+    return {
+      slideIdx: currentIdx,
+      slideId: curSlide ? curSlide.id : 1,
+      widgetState: curSlide ? widgetStates[curSlide.id] : undefined,
+      widgetStates,
+      theme: document.documentElement.getAttribute("data-theme") || "dark",
+      blackout: blackoutOpen,
+      timerRunning,
+      elapsedSec
+    };
+  }
+
+  function broadcastHostState() {
+    if (!syncClient || !syncClient.connected) return;
+    syncClient.send("state", getHostStateSnapshot());
+  }
+
+  function handleRemoteMessage(msg) {
+    if (!msg || msg.role !== "remote") return;
+
+    if (!peerConnected) {
+      peerConnected = true;
+      refreshRemoteModalUI();
+    }
+
+    const { type, data } = msg;
+    switch (type) {
+      case "hello":
+      case "ping":
+        broadcastHostState();
+        break;
+      case "next":
+        if (remoteModalOpen) toggleRemoteModal(false);
+        nextSlide(true);
+        break;
+      case "prev":
+        if (remoteModalOpen) toggleRemoteModal(false);
+        prevSlide(true);
+        break;
+      case "goto": {
+        if (remoteModalOpen) toggleRemoteModal(false);
+        const idx = Number(data && data.slideIdx);
+        if (!Number.isNaN(idx)) goToSlide(idx, true, true);
+        break;
+      }
+      case "widget": {
+        const curSlide = slides[currentIdx];
+        if (data && curSlide && Number(data.slideId) === curSlide.id) {
+          widgetStates[curSlide.id] = data.value;
+          if (typeof currentWidgetSetter === "function") {
+            currentWidgetSetter(data.value);
+          }
+          broadcastHostState();
+        }
+        break;
+      }
+      case "theme":
+        toggleTheme(true);
+        break;
+      case "blackout":
+        toggleBlackout(typeof data?.open === "boolean" ? data.open : undefined, true);
+        break;
+      case "timer":
+        if (data && data.action === "reset") resetTimer(true);
+        else toggleTimer(true);
+        break;
+    }
+  }
+
+  async function initRemoteSync(newCode) {
+    if (syncClient) {
+      syncClient.stop();
+      syncClient = null;
+    }
+    peerConnected = false;
+    saveRoomCode(newCode || getSavedOrNewRoom());
+    remoteBaseUrl = await resolveRemoteBaseUrl();
+
+    syncClient = new window.RemoteSync({
+      role: "host",
+      room: roomCode,
+      onStatus: (st) => {
+        syncStatus = st;
+        refreshRemoteModalUI();
+        if (st.state === "connected") {
+          broadcastHostState();
+        }
+      },
+      onMessage: handleRemoteMessage
+    });
+
+    refreshRemoteModalUI();
+    syncClient.start();
+  }
+
+  /* ------------------------------------------------------------------------
+     Inline Notes, Overview, Remote Modal & Help Modal
      ------------------------------------------------------------------------ */
   function toggleNotes(force) {
     notesOpen = typeof force === "boolean" ? force : !notesOpen;
@@ -240,6 +477,7 @@
     overviewOpen = typeof force === "boolean" ? force : !overviewOpen;
     if (overviewOpen) {
       toggleHelp(false);
+      toggleRemoteModal(false);
       renderOverviewGrid();
     }
     overviewModal.classList.toggle("open", overviewOpen);
@@ -247,9 +485,24 @@
     btnOverview.classList.toggle("active", overviewOpen);
   }
 
+  function toggleRemoteModal(force) {
+    remoteModalOpen = typeof force === "boolean" ? force : !remoteModalOpen;
+    if (remoteModalOpen) {
+      toggleOverview(false);
+      toggleHelp(false);
+      refreshRemoteModalUI();
+    }
+    remoteModal.classList.toggle("open", remoteModalOpen);
+    remoteModal.setAttribute("aria-hidden", String(!remoteModalOpen));
+    btnRemote.classList.toggle("active", remoteModalOpen);
+  }
+
   function toggleHelp(force) {
     helpOpen = typeof force === "boolean" ? force : !helpOpen;
-    if (helpOpen) toggleOverview(false);
+    if (helpOpen) {
+      toggleOverview(false);
+      toggleRemoteModal(false);
+    }
     helpModal.classList.toggle("open", helpOpen);
     helpModal.setAttribute("aria-hidden", String(!helpOpen));
     btnHelp.classList.toggle("active", helpOpen);
@@ -353,7 +606,7 @@
         <strong>双屏使用建议：</strong><br />
         1. 将主窗口拖到教室投影屏幕并按 <b>F</b> 全屏；<br />
         2. 将本窗口留在你的笔记本屏幕上；<br />
-        3. 无论在哪个窗口按 <b>← / → / Space</b>，两边都会同步翻页！
+        3. 也可按 <b>R</b> 用 iPad 扫码无线遥控！
       </div>
     </div>
   </div>
@@ -361,7 +614,6 @@
 </html>`);
     presenterWin.document.close();
 
-    // Wire presenter window controls directly back to main window
     const doc = presenterWin.document;
     doc.getElementById("pw-prev").addEventListener("click", () => prevSlide());
     doc.getElementById("pw-next").addEventListener("click", () => nextSlide());
@@ -441,13 +693,11 @@
       content.innerHTML = slide.render();
       canvas.appendChild(content);
 
-      // Run onMount statically so interactive slides render their default view cleanly in PDF
       if (typeof slide.onMount === "function") {
         let stopFn = null;
         slide.onMount(content, (fn) => {
           stopFn = fn;
         });
-        // Stop continuous rAF loops immediately after initial frame in print tree
         if (stopFn) {
           setTimeout(() => {
             try { stopFn(); } catch (_) {}
@@ -469,17 +719,25 @@
      Keyboard, Mouse, Touch & HUD Auto-Fade
      ------------------------------------------------------------------------ */
   document.addEventListener("keydown", (e) => {
-    // Allow Escape to close modals first
     if (e.key === "Escape") {
+      if (blackoutOpen) return toggleBlackout(false);
+      if (remoteModalOpen) return toggleRemoteModal(false);
       if (overviewOpen) return toggleOverview(false);
       if (helpOpen) return toggleHelp(false);
       if (notesOpen) return toggleNotes(false);
       return;
     }
 
-    if (overviewOpen || helpOpen) {
-      if (e.key.toLowerCase() === "o") toggleOverview(false);
-      if (e.key === "?") toggleHelp(false);
+    if (e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      toggleBlackout();
+      return;
+    }
+
+    if (overviewOpen || helpOpen || remoteModalOpen) {
+      if (e.key.toLowerCase() === "o" && overviewOpen) toggleOverview(false);
+      if (e.key.toLowerCase() === "r" && remoteModalOpen) toggleRemoteModal(false);
+      if (e.key === "?" && helpOpen) toggleHelp(false);
       return;
     }
 
@@ -518,6 +776,11 @@
       case "S":
         e.preventDefault();
         openPresenterWindow();
+        break;
+      case "r":
+      case "R":
+        e.preventDefault();
+        toggleRemoteModal();
         break;
       case "t":
       case "T":
@@ -565,24 +828,50 @@
   }
   document.addEventListener("mousemove", wakeHud, { passive: true });
 
-  // Wire HUD buttons
-  btnPrev.addEventListener("click", prevSlide);
-  btnNext.addEventListener("click", nextSlide);
-  btnTimer.addEventListener("click", toggleTimer);
-  btnTimer.addEventListener("dblclick", resetTimer);
+  // Wire HUD & Modal buttons
+  btnPrev.addEventListener("click", () => prevSlide());
+  btnNext.addEventListener("click", () => nextSlide());
+  btnTimer.addEventListener("click", () => toggleTimer());
+  btnTimer.addEventListener("dblclick", () => resetTimer());
   btnOverview.addEventListener("click", () => toggleOverview());
   btnNotes.addEventListener("click", () => toggleNotes());
   btnPresenter.addEventListener("click", openPresenterWindow);
-  btnTheme.addEventListener("click", toggleTheme);
+  btnRemote.addEventListener("click", () => toggleRemoteModal());
+  btnTheme.addEventListener("click", () => toggleTheme());
   btnFullscreen.addEventListener("click", toggleFullscreen);
   btnHelp.addEventListener("click", () => toggleHelp());
 
   btnCloseNotes.addEventListener("click", () => toggleNotes(false));
   btnOpenPresenterFromNotes.addEventListener("click", openPresenterWindow);
   btnCloseOverview.addEventListener("click", () => toggleOverview(false));
+  btnCloseRemote.addEventListener("click", () => toggleRemoteModal(false));
   btnCloseHelp.addEventListener("click", () => toggleHelp(false));
+  blackoutOverlay.addEventListener("click", () => toggleBlackout(false));
+
+  btnNewRoom.addEventListener("click", () => {
+    initRemoteSync(window.RemoteSyncUtils.randomRoomCode());
+  });
+
+  btnCopyRemoteUrl.addEventListener("click", () => {
+    const url = remoteUrlInput.value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        btnCopyRemoteUrl.textContent = "已复制 ✓";
+        setTimeout(() => { btnCopyRemoteUrl.textContent = "复制"; }, 1800);
+      }).catch(() => {});
+    } else {
+      remoteUrlInput.select();
+      document.execCommand("copy");
+      btnCopyRemoteUrl.textContent = "已复制 ✓";
+      setTimeout(() => { btnCopyRemoteUrl.textContent = "复制"; }, 1800);
+    }
+  });
+
   overviewModal.addEventListener("click", (e) => {
     if (e.target === overviewModal) toggleOverview(false);
+  });
+  remoteModal.addEventListener("click", (e) => {
+    if (e.target === remoteModal) toggleRemoteModal(false);
   });
   helpModal.addEventListener("click", (e) => {
     if (e.target === helpModal) toggleHelp(false);
@@ -595,11 +884,11 @@
   fitStage();
   wakeHud();
 
-  // Read initial slide from URL hash (#slide-N)
   const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
   const initialIdx = hashMatch
     ? Math.max(0, Math.min(slides.length - 1, Number(hashMatch[1]) - 1))
     : 0;
-  goToSlide(initialIdx, false);
+  goToSlide(initialIdx, false, false);
   updateTimerUI();
+  initRemoteSync();
 })();
