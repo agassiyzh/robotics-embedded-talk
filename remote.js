@@ -258,7 +258,7 @@
   function initIpadAnnotator() {
     if (ipadAnnotator || !window.SlideAnnotationLayer || !ipadDrawCanvas) return;
     ipadAnnotator = new window.SlideAnnotationLayer(ipadDrawCanvas, {
-      isLocalMode: () => lastSyncStatus.mode === "local",
+      isLocalMode: () => lastSyncStatus.mode === "local" || lastSyncStatus.mode === "mqtt",
       onStrokeLive: (slideIdx, stroke) => {
         sendCmd("draw_live", { slideIdx, stroke });
       },
@@ -395,7 +395,12 @@
   function updateConnLabel() {
     if (lastSyncStatus.state === "connected") {
       connDot.className = "conn-dot online";
-      const prefix = lastSyncStatus.mode === "local" ? "本地极速" : "云端同步";
+      const prefix =
+        lastSyncStatus.mode === "local"
+          ? "本地极速"
+          : lastSyncStatus.mode === "mqtt"
+          ? "云端高速"
+          : "云端443";
       connText.textContent = hostSeen ? `${prefix} · 已连电脑` : `${prefix} · 待同步`;
     } else if (lastSyncStatus.state === "connecting") {
       connDot.className = "conn-dot";

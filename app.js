@@ -295,19 +295,21 @@
     if (window.location.protocol === "file:") {
       return DEFAULT_PAGES_BASE;
     }
-    // Check if local server.py exposes the real LAN IP so iPad doesn't scan localhost
-    try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 900);
-      const res = await fetch("/api/health", { cache: "no-store", signal: ctrl.signal });
-      clearTimeout(t);
-      if (res.ok) {
-        const info = await res.json();
-        if (info && info.lanUrl) {
-          return info.lanUrl.replace(/\/+$/, "") + "/";
+    // Only probe local server.py when running on localhost / private LAN IP (avoids 404 on GitHub Pages)
+    if (window.RemoteSyncUtils.isPrivateHost(window.location.hostname)) {
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 900);
+        const res = await fetch("/api/health", { cache: "no-store", signal: ctrl.signal });
+        clearTimeout(t);
+        if (res.ok) {
+          const info = await res.json();
+          if (info && info.lanUrl) {
+            return info.lanUrl.replace(/\/+$/, "") + "/";
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     const base = window.location.href.split("#")[0].split("?")[0];
     if (base.endsWith("/")) return base;
@@ -459,7 +461,7 @@
   function initAnnotator() {
     if (!window.SlideAnnotationLayer || !drawCanvas) return;
     annotator = new window.SlideAnnotationLayer(drawCanvas, {
-      isLocalMode: () => syncStatus.mode === "local",
+      isLocalMode: () => syncStatus.mode === "local" || syncStatus.mode === "mqtt",
       onStrokeLive: (slideIdx, stroke) => {
         if (syncClient && syncClient.connected) {
           syncClient.send("draw_live", { slideIdx, stroke });
